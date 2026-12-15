@@ -2,8 +2,15 @@ import re
 
 from fastapi import FastAPI
 from transformers import AutoModelForCausalLM, AutoTokenizer
-
+from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 checkpoint = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
 
 device = "cpu"  # for GPU usage or "cpu" for CPU usage
