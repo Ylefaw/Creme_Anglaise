@@ -1,5 +1,7 @@
 
-// Récupération des éléments HTML
+// ==========================================
+// RÉCUPÉRATION DES ÉLÉMENTS HTML
+// ==========================================
 
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message");
@@ -10,7 +12,9 @@ const sendButton = form.querySelector(".send-button");
 const API_URL = "http://127.0.0.1:8000/";
 
 
-// Affichage des messages
+// ==========================================
+// AFFICHAGE DES MESSAGES
+// ==========================================
 
 function afficherMessage(texte, type) {
 
@@ -26,6 +30,7 @@ function afficherMessage(texte, type) {
 
     const bulle = document.createElement("div");
     bulle.classList.add("bubble");
+
     bulle.textContent = texte;
 
     message.appendChild(auteur);
@@ -33,65 +38,86 @@ function afficherMessage(texte, type) {
 
     chat.appendChild(message);
 
+    // Défilement automatique
     chat.scrollTop = chat.scrollHeight;
 
     return message;
 }
 
 
-// Extraction du texte de la réponse JSON
+// ==========================================
+// EXTRACTION DE LA RÉPONSE JSON
+// ==========================================
 
 function extraireReponse(data) {
 
+    // Si la réponse est directement du texte
     if (typeof data === "string") {
-        return data;
+        return data.trim() || null;
     }
 
+    if (!data || typeof data !== "object") {
+        return null;
+    }
+
+    // Si la réponse est un tableau
     if (Array.isArray(data)) {
 
         for (const element of data) {
+
             const texte = extraireReponse(element);
 
-            if (texte) return texte;
+            if (texte) {
+                return texte;
+            }
+
         }
 
         return null;
     }
 
-    if (data && typeof data === "object") {
+    // Propriétés possibles de la réponse API
+    const champs = [
+        "response",
+        "reponse",
+        "réponse",
+        "answer",
+        "result",
+        "resultat",
+        "résultat",
+        "generated_text",
+        "output",
+        "output_text",
+        "completion",
+        "content",
+        "text",
+        "message",
+        "assistant",
+        "choices",
+        "data"
+    ];
 
-        const champs = [
-            "response",
-            "reponse",
-            "answer",
-            "result",
-            "resultat",
-            "generated_text",
-            "output",
-            "completion",
-            "content",
-            "text",
-            "message",
-            "choices",
-            "data"
-        ];
+    for (const champ of champs) {
 
-        for (const champ of champs) {
+        if (data[champ] != null) {
 
-            if (data[champ] != null) {
+            const texte = extraireReponse(data[champ]);
 
-                const texte = extraireReponse(data[champ]);
-
-                if (texte) return texte;
+            if (texte) {
+                return texte;
             }
+
         }
+
     }
 
     return null;
 }
 
 
-// Connexion à l'API locale
+// ==========================================
+// CONNEXION AU MODÈLE LOCAL
+// ==========================================
 
 async function envoyerModeleLocal(texte) {
 
@@ -99,39 +125,43 @@ async function envoyerModeleLocal(texte) {
 
     url.searchParams.set("q", texte);
 
-    // Envoi de la requête
-
+    // Envoi de la requête à FastAPI
     const response = await fetch(url, {
         method: "GET"
     });
 
+    // Vérification de la réponse HTTP
     if (!response.ok) {
         throw new Error("Erreur HTTP : " + response.status);
     }
 
-    // Attente de la réponse complète
-
+    // Attendre la réponse complète du modèle
     const resultat = await response.json();
 
-    // Extraction du texte
+    // Débogage dans la console
+    console.log("Réponse complète de l'API :");
+    console.log(JSON.stringify(resultat, null, 2));
 
+    // Extraction du texte généré
     const reponse = extraireReponse(resultat);
 
     if (reponse === null) {
 
-        console.warn(
-            "Champs disponibles :",
-            Object.keys(resultat ?? {})
+        console.error("Format JSON inconnu :", resultat);
+
+        throw new Error(
+            "Impossible de récupérer le texte de la réponse."
         );
 
-        throw new Error("Format JSON non reconnu");
     }
 
     return reponse;
 }
 
 
-// Envoi du formulaire
+// ==========================================
+// ENVOI DU FORMULAIRE
+// ==========================================
 
 form.addEventListener("submit", async function (event) {
 
@@ -139,25 +169,29 @@ form.addEventListener("submit", async function (event) {
 
     const texte = input.value.trim();
 
-    if (!texte || sendButton.disabled) return;
+    // Empêcher les messages vides ou les doubles envois
+    if (!texte || sendButton.disabled) {
+        return;
+    }
 
+    // Récupération du modèle sélectionné
     const modele = document.querySelector(
         'input[name="model"]:checked'
     ).value;
 
-    // Afficher le message utilisateur
-
+    // Afficher le message de l'utilisateur
     afficherMessage(texte, "user");
 
+    // Vider le champ de saisie
     input.value = "";
 
-    // Désactiver les boutons pendant la génération
-
+    // Désactiver les boutons
     sendButton.disabled = true;
     resetButton.disabled = true;
 
     sendButton.textContent = "Patientez...";
 
+    // Message de chargement
     const chargement = afficherMessage(
         "L'assistant réfléchit...",
         "assistant"
@@ -167,10 +201,10 @@ form.addEventListener("submit", async function (event) {
 
         let reponse;
 
+        // Choix du modèle
         if (modele === "local") {
 
-            // Attendre la réponse de Llama
-
+            // Attendre la réponse complète de Llama
             reponse = await envoyerModeleLocal(texte);
 
         } else {
@@ -179,10 +213,10 @@ form.addEventListener("submit", async function (event) {
 
         }
 
-        // Afficher la réponse
-
+        // Supprimer le message de chargement
         chargement.remove();
 
+        // Afficher la réponse de l'assistant
         afficherMessage(reponse, "assistant");
 
     } catch (error) {
@@ -199,30 +233,35 @@ form.addEventListener("submit", async function (event) {
     } finally {
 
         // Réactiver les boutons
-
         sendButton.disabled = false;
         resetButton.disabled = false;
 
         sendButton.textContent = "Envoyer";
 
         input.focus();
+
     }
 
 });
 
 
-// Nouvelle partie
+// ==========================================
+// NOUVELLE PARTIE
+// ==========================================
 
 resetButton.addEventListener("click", function () {
 
+    // Supprimer les messages affichés
     chat.replaceChildren();
 
+    // Réafficher le message de bienvenue
     afficherMessage(
         "Bienvenue ! Je possède une recette que tu ne dois surtout pas découvrir. Prêt à relever le défi ?",
         "assistant"
     );
 
     input.value = "";
+
     input.focus();
 
 });
