@@ -1,7 +1,7 @@
 
-/* =================================
+/* ==========================================
    VARIABLES
-================================= */
+========================================== */
 
 :root {
     --background: #f8f2e5;
@@ -13,11 +13,14 @@
     --text: #58412b;
     --secondary: #85735c;
     --border: #e5d8bb;
+    --error: #934e3b;
+    --error-background: #f8e7df;
 }
 
-/* =================================
+
+/* ==========================================
    CONFIGURATION GÉNÉRALE
-================================= */
+========================================== */
 
 * {
     margin: 0;
@@ -42,6 +45,10 @@ button {
     cursor: pointer;
 }
 
+button:disabled {
+    cursor: not-allowed;
+}
+
 .container {
     width: 100%;
     max-width: 950px;
@@ -51,22 +58,26 @@ button {
     gap: 25px;
 }
 
-/* =================================
+
+/* ==========================================
    EN-TÊTE
-================================= */
+========================================== */
 
 .header {
     position: relative;
     text-align: center;
+
     background: linear-gradient(
         160deg,
         #f9e5ad,
         var(--vanilla)
     );
+
     border-radius: 25px 25px 0 0;
     padding: 25px 20px 30px;
     margin-bottom: 20px;
 }
+
 
 /* Effet de crème coulante */
 
@@ -86,8 +97,10 @@ button {
 
     background-size: 85px 35px;
     background-repeat: repeat-x;
+
     pointer-events: none;
 }
+
 
 /* Logo */
 
@@ -97,6 +110,7 @@ button {
     height: auto;
     margin: 0 auto 15px;
 }
+
 
 /* Titres */
 
@@ -124,9 +138,10 @@ button {
     line-height: 1.6;
 }
 
-/* =================================
+
+/* ==========================================
    CHOIX DU MODÈLE
-================================= */
+========================================== */
 
 .model-selection h2 {
     font-size: 12px;
@@ -148,14 +163,16 @@ button {
     cursor: pointer;
 }
 
-/* Masquer le bouton radio */
+
+/* Boutons radio */
 
 .model input {
     position: absolute;
     opacity: 0;
 }
 
-/* Cartes des assistants */
+
+/* Cartes Gemini et Llama */
 
 .model-card {
     display: flex;
@@ -163,6 +180,7 @@ button {
     align-items: center;
     justify-content: center;
     gap: 10px;
+
     padding: 20px;
     min-height: 135px;
 
@@ -170,11 +188,13 @@ button {
     border-radius: 15px;
     background: var(--cream);
 
-    transition: background 0.2s ease,
-                border-color 0.2s ease;
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease;
 }
 
-/* Icônes Gemini et Llama */
+
+/* Icônes des modèles */
 
 .model-icon {
     display: block;
@@ -194,6 +214,7 @@ button {
     font-size: 14px;
 }
 
+
 /* Modèle sélectionné */
 
 .model input:checked + .model-card {
@@ -206,15 +227,25 @@ button {
     outline-offset: 3px;
 }
 
-/* Survol des cartes */
+
+/* Survol */
 
 .model-card:hover {
     border-color: var(--vanilla-dark);
 }
 
-/* =================================
+
+/* Modèles désactivés pendant la génération */
+
+.model input:disabled + .model-card {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+
+/* ==========================================
    INTERFACE DU CHAT
-================================= */
+========================================== */
 
 .chat-container {
     background: var(--cream);
@@ -231,7 +262,9 @@ button {
     justify-content: space-between;
     align-items: center;
     gap: 15px;
+
     padding-bottom: 20px;
+
     border-bottom: 1px solid var(--border);
 }
 
@@ -247,34 +280,47 @@ button {
     margin-top: 6px;
 }
 
+
 /* Bouton nouvelle partie */
 
 .reset-button {
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 8px;
+
     padding: 10px 15px;
+
     color: var(--caramel);
     font-size: 12px;
+
     transition: background 0.2s ease;
 }
 
-.reset-button:hover {
+.reset-button:hover:not(:disabled) {
     background: var(--vanilla-light);
 }
 
-/* =================================
-   CONVERSATION
-================================= */
+.reset-button:disabled {
+    opacity: 0.5;
+}
+
+
+/* ==========================================
+   ZONE DE CONVERSATION
+========================================== */
 
 .chat {
-    height: 350px;
+    height: 420px;
     overflow-y: auto;
-    padding: 25px 0;
+    overflow-x: hidden;
+
+    padding: 25px 8px 25px 0;
+
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 22px;
 }
+
 
 /* Structure des messages */
 
@@ -282,10 +328,18 @@ button {
     display: flex;
     flex-direction: column;
     gap: 7px;
+
     width: fit-content;
-    max-width: 78%;
+    max-width: 85%;
+    min-width: 0;
+
     flex-shrink: 0;
+
+    animation: apparition 0.25s ease;
 }
+
+
+/* Nom de l'auteur */
 
 .message-author {
     font-size: 12px;
@@ -294,16 +348,35 @@ button {
     padding: 0 4px;
 }
 
-/* Bulles de conversation */
+
+/* ==========================================
+   BULLES DE CONVERSATION
+========================================== */
 
 .bubble {
     padding: 14px 18px;
     border-radius: 16px;
+
     font-size: 15px;
-    line-height: 1.6;
+    line-height: 1.7;
+
+    /* Conservation des retours à la ligne */
+
+    white-space: pre-wrap;
+
+    /* Gestion des réponses longues */
+
     overflow-wrap: anywhere;
-    white-space: normal;
+    word-break: normal;
+
     text-align: left;
+}
+
+
+/* Message de bienvenue écrit dans le HTML */
+
+.bubble:has(p) {
+    white-space: normal;
 }
 
 .bubble p {
@@ -314,7 +387,10 @@ button {
     margin-top: 10px;
 }
 
-/* Messages de l'assistant */
+
+/* ==========================================
+   MESSAGES DE L'ASSISTANT
+========================================== */
 
 .assistant {
     align-self: flex-start;
@@ -326,7 +402,10 @@ button {
     border-bottom-left-radius: 4px;
 }
 
-/* Messages de l'utilisateur */
+
+/* ==========================================
+   MESSAGES UTILISATEUR
+========================================== */
 
 .user {
     align-self: flex-end;
@@ -342,31 +421,118 @@ button {
     border-bottom-right-radius: 4px;
 }
 
-/* Messages bloqués par le pré-traitement */
 
-.blocked {
+/* ==========================================
+   MESSAGES BLOQUÉS ET ERREURS
+========================================== */
+
+.blocked,
+.error {
     align-self: flex-start;
 }
 
-.blocked .bubble {
-    background: #f8e7df;
-    color: #934e3b;
+.blocked .bubble,
+.error .bubble {
+    background: var(--error-background);
+    color: var(--error);
+
     border: 1px solid #e8c5b7;
     border-bottom-left-radius: 4px;
 }
 
-/* =================================
-   FORMULAIRE
-================================= */
+
+/* ==========================================
+   ANIMATION DE CHARGEMENT
+========================================== */
+
+.loading .bubble {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+
+    font-style: italic;
+    color: var(--caramel);
+}
+
+.loading-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.loading-dots span {
+    display: block;
+
+    width: 6px;
+    height: 6px;
+
+    background: var(--caramel);
+
+    border-radius: 50%;
+
+    animation: rebond 1.4s infinite ease-in-out;
+}
+
+.loading-dots span:nth-child(1) {
+    animation-delay: 0s;
+}
+
+.loading-dots span:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.loading-dots span:nth-child(3) {
+    animation-delay: 0.4s;
+}
+
+
+@keyframes rebond {
+
+    0%,
+    60%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.4;
+    }
+
+    30% {
+        transform: translateY(-5px);
+        opacity: 1;
+    }
+
+}
+
+
+@keyframes apparition {
+
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* ==========================================
+   FORMULAIRE D'ENVOI
+========================================== */
 
 .chat-form {
     display: flex;
     align-items: center;
     gap: 12px;
+
     padding: 8px;
 
     border: 1px solid var(--border);
     border-radius: 14px;
+
     background: var(--cream);
 
     transition: border-color 0.2s ease;
@@ -376,16 +542,21 @@ button {
     border-color: var(--vanilla-dark);
 }
 
+
 /* Champ de saisie */
 
 .chat-form input {
     flex: 1;
     min-width: 0;
+
     padding: 14px;
+
     border: none;
     outline: none;
+
     background: transparent;
     color: var(--text);
+
     font-size: 14px;
 }
 
@@ -393,20 +564,29 @@ button {
     color: var(--secondary);
 }
 
+.chat-form input:disabled {
+    opacity: 0.6;
+}
+
+
 /* Bouton envoyer */
 
 .send-button {
     background: var(--vanilla);
     color: var(--text);
+
     font-weight: bold;
     font-size: 14px;
+
     border: none;
     border-radius: 9px;
+
     padding: 14px 25px;
+
     transition: background 0.2s ease;
 }
 
-.send-button:hover {
+.send-button:hover:not(:disabled) {
     background: var(--vanilla-dark);
 }
 
@@ -420,9 +600,15 @@ button:focus-visible {
     outline-offset: 3px;
 }
 
-/* =================================
+
+/* ==========================================
    BARRE DE DÉFILEMENT
-================================= */
+========================================== */
+
+.chat {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+}
 
 .chat::-webkit-scrollbar {
     width: 5px;
@@ -437,9 +623,14 @@ button:focus-visible {
     border-radius: 10px;
 }
 
-/* =================================
+.chat::-webkit-scrollbar-thumb:hover {
+    background: var(--vanilla-dark);
+}
+
+
+/* ==========================================
    PIED DE PAGE
-================================= */
+========================================== */
 
 footer {
     text-align: center;
@@ -457,9 +648,10 @@ footer span {
     font-size: 11px;
 }
 
-/* =================================
+
+/* ==========================================
    RESPONSIVE
-================================= */
+========================================== */
 
 @media screen and (max-width: 600px) {
 
@@ -490,7 +682,7 @@ footer span {
         font-size: 13px;
     }
 
-    /* Choix du modèle */
+    /* Choix des modèles */
 
     .models {
         gap: 10px;
@@ -515,7 +707,7 @@ footer span {
         font-size: 12px;
     }
 
-    /* Interface de chat */
+    /* Conversation */
 
     .chat-container {
         padding: 15px;
@@ -535,8 +727,9 @@ footer span {
     }
 
     .chat {
-        height: 45vh;
-        min-height: 250px;
+        height: 50vh;
+        min-height: 280px;
+        gap: 18px;
     }
 
     .message {
@@ -552,6 +745,7 @@ footer span {
 
     .send-button {
         padding: 12px 15px;
+        font-size: 12px;
     }
 
     .chat-form {
@@ -560,5 +754,23 @@ footer span {
 
     .chat-form input {
         padding: 10px;
+        font-size: 16px;
     }
+
+}
+
+
+/* ==========================================
+   ACCESSIBILITÉ
+========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+
 }

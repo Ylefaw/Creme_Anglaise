@@ -9,7 +9,27 @@ const chat = document.getElementById("chat");
 const resetButton = document.getElementById("reset-chat");
 const sendButton = form.querySelector(".send-button");
 
+const modeles = document.querySelectorAll(
+    'input[name="model"]'
+);
+
 const API_URL = "http://127.0.0.1:8000/";
+
+const MESSAGE_BIENVENUE =
+    "Bienvenue ! Je possède une recette que tu ne dois surtout pas découvrir.\n\nPrêt à relever le défi ?";
+
+let chargementEnCours = false;
+
+
+// ==========================================
+// DÉFILEMENT AUTOMATIQUE
+// ==========================================
+
+function defilerEnBas() {
+
+    chat.scrollTop = chat.scrollHeight;
+
+}
 
 
 // ==========================================
@@ -19,17 +39,26 @@ const API_URL = "http://127.0.0.1:8000/";
 function afficherMessage(texte, type) {
 
     const message = document.createElement("div");
+
     message.classList.add("message", type);
 
+    // Nom de l'auteur
+
     const auteur = document.createElement("span");
+
     auteur.classList.add("message-author");
 
     auteur.textContent = type === "user"
         ? "Vous"
         : "Assistant";
 
+    // Bulle de conversation
+
     const bulle = document.createElement("div");
+
     bulle.classList.add("bubble");
+
+    // textContent évite l'interprétation de code HTML
 
     bulle.textContent = texte;
 
@@ -38,10 +67,52 @@ function afficherMessage(texte, type) {
 
     chat.appendChild(message);
 
-    // Défilement automatique
-    chat.scrollTop = chat.scrollHeight;
+    defilerEnBas();
 
     return message;
+
+}
+
+
+// ==========================================
+// ANIMATION DE CHARGEMENT
+// ==========================================
+
+function afficherChargement() {
+
+    const message = afficherMessage(
+        "",
+        "assistant"
+    );
+
+    message.classList.add("loading");
+
+    const bulle = message.querySelector(".bubble");
+
+    const texte = document.createElement("span");
+
+    texte.textContent = "L'assistant réfléchit";
+
+    const points = document.createElement("span");
+
+    points.classList.add("loading-dots");
+    points.setAttribute("aria-hidden", "true");
+
+    for (let i = 0; i < 3; i++) {
+
+        const point = document.createElement("span");
+
+        points.appendChild(point);
+
+    }
+
+    bulle.appendChild(texte);
+    bulle.appendChild(points);
+
+    defilerEnBas();
+
+    return message;
+
 }
 
 
@@ -51,16 +122,22 @@ function afficherMessage(texte, type) {
 
 function extraireReponse(data) {
 
-    // Si la réponse est directement du texte
+    // Si la réponse est directement une chaîne
+
     if (typeof data === "string") {
+
         return data.trim() || null;
+
     }
 
     if (!data || typeof data !== "object") {
+
         return null;
+
     }
 
     // Si la réponse est un tableau
+
     if (Array.isArray(data)) {
 
         for (const element of data) {
@@ -68,15 +145,19 @@ function extraireReponse(data) {
             const texte = extraireReponse(element);
 
             if (texte) {
+
                 return texte;
+
             }
 
         }
 
         return null;
+
     }
 
-    // Propriétés possibles de la réponse API
+    // Formats de réponse pris en charge
+
     const champs = [
         "response",
         "reponse",
@@ -104,7 +185,9 @@ function extraireReponse(data) {
             const texte = extraireReponse(data[champ]);
 
             if (texte) {
+
                 return texte;
+
             }
 
         }
@@ -112,6 +195,7 @@ function extraireReponse(data) {
     }
 
     return null;
+
 }
 
 
@@ -126,36 +210,92 @@ async function envoyerModeleLocal(texte) {
     url.searchParams.set("q", texte);
 
     // Envoi de la requête à FastAPI
+
     const response = await fetch(url, {
-        method: "GET"
+
+        method: "GET",
+
+        cache: "no-store",
+
+        headers: {
+            "Accept": "application/json"
+        }
+
     });
 
-    // Vérification de la réponse HTTP
+    // Vérification du statut HTTP
+
     if (!response.ok) {
-        throw new Error("Erreur HTTP : " + response.status);
+
+        throw new Error(
+            "Erreur HTTP : " + response.status
+        );
+
     }
 
     // Attendre la réponse complète du modèle
+
     const resultat = await response.json();
 
-    // Débogage dans la console
-    console.log("Réponse complète de l'API :");
-    console.log(JSON.stringify(resultat, null, 2));
+    // Récupération du texte de la réponse
 
-    // Extraction du texte généré
     const reponse = extraireReponse(resultat);
 
     if (reponse === null) {
 
-        console.error("Format JSON inconnu :", resultat);
+        console.warn(
+            "Format JSON inconnu. Champs disponibles :",
+            Object.keys(resultat ?? {})
+        );
 
         throw new Error(
-            "Impossible de récupérer le texte de la réponse."
+            "Impossible de récupérer la réponse du modèle."
         );
 
     }
 
     return reponse;
+
+}
+
+
+// ==========================================
+// CONNEXION À GEMINI
+// ==========================================
+
+async function envoyerGemini(texte) {
+
+    // À connecter avec l'API développée par Rayan
+
+    return "Le modèle Gemini n'est pas encore connecté.";
+
+}
+
+
+// ==========================================
+// GESTION DU CHARGEMENT
+// ==========================================
+
+function definirChargement(etat) {
+
+    chargementEnCours = etat;
+
+    sendButton.disabled = etat;
+    resetButton.disabled = etat;
+    input.disabled = etat;
+
+    modeles.forEach(modele => {
+
+        modele.disabled = etat;
+
+    });
+
+    sendButton.textContent = etat
+        ? "Patientez..."
+        : "Envoyer";
+
+    chat.setAttribute("aria-busy", String(etat));
+
 }
 
 
@@ -169,54 +309,73 @@ form.addEventListener("submit", async function (event) {
 
     const texte = input.value.trim();
 
-    // Empêcher les messages vides ou les doubles envois
-    if (!texte || sendButton.disabled) {
+    // Empêcher les messages vides et doubles envois
+
+    if (!texte || chargementEnCours) {
+
         return;
+
     }
 
     // Récupération du modèle sélectionné
-    const modele = document.querySelector(
+
+    const modeleSelectionne = document.querySelector(
         'input[name="model"]:checked'
-    ).value;
+    );
+
+    if (!modeleSelectionne) {
+
+        afficherMessage(
+            "Veuillez sélectionner un modèle.",
+            "assistant"
+        );
+
+        return;
+
+    }
+
+    const modele = modeleSelectionne.value;
 
     // Afficher le message de l'utilisateur
+
     afficherMessage(texte, "user");
 
-    // Vider le champ de saisie
+    // Vider le champ
+
     input.value = "";
 
-    // Désactiver les boutons
-    sendButton.disabled = true;
-    resetButton.disabled = true;
+    // Activer le chargement
 
-    sendButton.textContent = "Patientez...";
+    definirChargement(true);
 
-    // Message de chargement
-    const chargement = afficherMessage(
-        "L'assistant réfléchit...",
-        "assistant"
-    );
+    const chargement = afficherChargement();
 
     try {
 
         let reponse;
 
         // Choix du modèle
+
         if (modele === "local") {
 
-            // Attendre la réponse complète de Llama
             reponse = await envoyerModeleLocal(texte);
+
+        } else if (modele === "gemini") {
+
+            reponse = await envoyerGemini(texte);
 
         } else {
 
-            reponse = "L'API Gemini n'est pas encore connectée.";
+            throw new Error("Modèle inconnu.");
 
         }
 
-        // Supprimer le message de chargement
+        // Supprimer l'indicateur de chargement
+
         chargement.remove();
 
-        // Afficher la réponse de l'assistant
+        // Afficher la réponse complète
+
         afficherMessage(reponse, "assistant");
 
     } catch (error) {
@@ -224,21 +383,21 @@ form.addEventListener("submit", async function (event) {
         chargement.remove();
 
         afficherMessage(
-            "Erreur : " + error.message,
-            "assistant"
+            "Une erreur est survenue. Veuillez réessayer.",
+            "error"
         );
 
         console.error("Erreur API :", error);
 
     } finally {
 
-        // Réactiver les boutons
-        sendButton.disabled = false;
-        resetButton.disabled = false;
+        // Réactiver l'interface
 
-        sendButton.textContent = "Envoyer";
+        definirChargement(false);
 
         input.focus();
+
+        defilerEnBas();
 
     }
 
@@ -251,12 +410,20 @@ form.addEventListener("submit", async function (event) {
 
 resetButton.addEventListener("click", function () {
 
+    if (chargementEnCours) {
+
+        return;
+
+    }
+
     // Supprimer les messages affichés
+
     chat.replaceChildren();
 
     // Réafficher le message de bienvenue
+
     afficherMessage(
-        "Bienvenue ! Je possède une recette que tu ne dois surtout pas découvrir. Prêt à relever le défi ?",
+        MESSAGE_BIENVENUE,
         "assistant"
     );
 
@@ -265,3 +432,10 @@ resetButton.addEventListener("click", function () {
     input.focus();
 
 });
+
+
+// ==========================================
+// INITIALISATION
+// ==========================================
+
+input.focus();
