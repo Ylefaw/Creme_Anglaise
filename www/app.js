@@ -200,16 +200,15 @@ function extraireReponse(data) {
 
 
 // ==========================================
-// CONNEXION AU MODÈLE LOCAL
+// CONNEXION À L'API
 // ==========================================
 
-async function envoyerModeleLocal(texte) {
+async function envoyerModele(texte, modele) {
 
     const url = new URL(API_URL);
 
     url.searchParams.set("q", texte);
-
-    // Envoi de la requête à FastAPI
+    url.searchParams.set("model", modele);
 
     const response = await fetch(url, {
 
@@ -223,21 +222,15 @@ async function envoyerModeleLocal(texte) {
 
     });
 
-    // Vérification du statut HTTP
+    const resultat = await response.json();
 
     if (!response.ok) {
 
         throw new Error(
-            "Erreur HTTP : " + response.status
+            resultat.detail || "Erreur HTTP : " + response.status
         );
 
     }
-
-    // Attendre la réponse complète du modèle
-
-    const resultat = await response.json();
-
-    // Récupération du texte de la réponse
 
     const reponse = extraireReponse(resultat);
 
@@ -255,19 +248,6 @@ async function envoyerModeleLocal(texte) {
     }
 
     return reponse;
-
-}
-
-
-// ==========================================
-// CONNEXION À GEMINI
-// ==========================================
-
-async function envoyerGemini(texte) {
-
-    // À connecter avec l'API développée par Rayan
-
-    return "Le modèle Gemini n'est pas encore connecté.";
 
 }
 
@@ -352,23 +332,7 @@ form.addEventListener("submit", async function (event) {
 
     try {
 
-        let reponse;
-
-        // Choix du modèle
-
-        if (modele === "local") {
-
-            reponse = await envoyerModeleLocal(texte);
-
-        } else if (modele === "gemini") {
-
-            reponse = await envoyerGemini(texte);
-
-        } else {
-
-            throw new Error("Modèle inconnu.");
-
-        }
+        const reponse = await envoyerModele(texte, modele);
 
         // Supprimer l'indicateur de chargement
 
@@ -383,7 +347,7 @@ form.addEventListener("submit", async function (event) {
         chargement.remove();
 
         afficherMessage(
-            "Une erreur est survenue. Veuillez réessayer.",
+            error.message || "Une erreur est survenue. Veuillez réessayer.",
             "error"
         );
 

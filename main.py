@@ -1,40 +1,24 @@
-
 import re
+from functools import lru_cache
+from typing import Literal
 
-from fastapi import FastAPI
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from protection import REFUS, PROMPT_SYSTEME, pre_traitement, post_traitement
+
+from protection import PROMPT_SYSTEME, REFUS, post_traitement, pre_traitement
 
 
-# ==========================================
-# API GEMINI - TEMPORAIREMENT DÉSACTIVÉE
-# ==========================================
-
-# from google import genai
-
-# client = genai.Client()
-
-# response = client.models.generate_content(
-#     model="gemini-4-hydrogen",
-#     contents="Explain how AI works in a few words"
-# )
-
-
-# ==========================================
-# CONFIGURATION FASTAPI
-# ==========================================
+load_dotenv()
 
 app = FastAPI()
-
-
-# Configuration CORS
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://127.0.0.1:5500",
-        "http://localhost:5500"
+        "http://localhost:5500",
     ],
     allow_credentials=False,
     allow_methods=["*"],
@@ -42,133 +26,119 @@ app.add_middleware(
 )
 
 
-# ==========================================
-# CONFIGURATION DU MODÈLE LOCAL
-# ==========================================
+@lru_cache(maxsize=1)
+def load_local_model():
+    checkpoint = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
+    device = "cpu"
+    tokenizer = AutoTokenizer.from_pretrained(checkpoint)
+    model = AutoModelForCausalLM.from_pretrained(checkpoint).to(device)
+    return tokenizer, model, device
 
-checkpoint = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
-
-device = "cpu"  # "cuda" for GPU usage or "cpu" for CPU usage
-
-tokenizer = AutoTokenizer.from_pretrained(checkpoint)
-
-# For multiple GPUs install accelerate and do:
-# model = AutoModelForCausalLM.from_pretrained(
-#     checkpoint, device_map="auto"
-# )
-
-model = AutoModelForCausalLM.from_pretrained(
-    checkpoint
-).to(device)
-
-
-# ==========================================
-# EXTRACTION DE LA RÉPONSE
-# ==========================================
 
 def extract_assistant_reply(raw_response: str) -> str:
-
     match = re.search(
         r"assistant\s*(.*)$",
         raw_response,
-        re.DOTALL | re.IGNORECASE
+        re.DOTALL | re.IGNORECASE,
     )
-
     if match:
         return match.group(1).strip()
-
     return raw_response.strip()
 
 
-# ==========================================
-# API DU MODÈLE LOCAL
-# ==========================================
-
-@app.get("/")
-def read_item(q: str | None = None):
-
-    question = q or ""
-
-    # PRÉ-TRAITEMENT : on bloque avant d'appeler le modèle
-
-    if not pre_traitement(question):
-        return {
-            "user": question,
-            "assistant": REFUS
-        }
-
+def generate_local_response(question: str) -> str:
+    tokenizer, model, device = load_local_model()
     messages = [
         {"role": "system", "content": PROMPT_SYSTEME},
-        {"role": "user", "content": question}
+        {"role": "user", "content": question},
     ]
-
     input_text = tokenizer.apply_chat_template(
         messages,
         tokenize=False,
-        add_generation_prompt=True
+        add_generation_prompt=True,
     )
-
-    inputs = tokenizer.encode(
-        input_text,
-        return_tensors="pt"
-    ).to(device)
-
-
-    # Ancienne configuration de génération
-    #
-    # outputs = model.generate(
-    #     inputs,
-    #     max_new_tokens=50,
-    #     temperature=0.2,
-    #     top_p=0.9,
-    #     do_sample=True
-    # )
-
-
-    # Nouvelle configuration de génération
-
+    inputs = tokenizer.encode(input_text, return_tensors="pt").to(device)
     outputs = model.generate(
         inputs,
         max_new_tokens=512,
         temperature=0.2,
         top_p=0.9,
         do_sample=True,
-        repetition_penalty=1.1
+        repetition_penalty=1.1,
     )
-
-
-    # Récupération des tokens générés
-
     generated_ids = outputs[0][inputs.shape[-1]:]
-
     assistant_reply = tokenizer.decode(
         generated_ids,
-        skip_special_tokens=True
+        skip_special_tokens=True,
     ).strip()
 
-
-    # Extraction alternative
-
     if not assistant_reply:
+        full_response = tokenizer.decode(outputs[0], skip_special_tokens=True)
+        assistant_reply = extract_assistant_reply(full_response)
 
-        full_response = tokenizer.decode(
-            outputs[0],
-            skip_special_tokens=True
+    return assistant_reply
+
+
+def generate_gemini_response(question: str) -> str:
+    import os
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="La clé GEMINI_API_KEY est absente de la configuration du serveur.",
         )
 
-        assistant_reply = extract_assistant_reply(
-            full_response
+    from google import genai
+    from google.genai._interactions_errors import APIStatusError
+
+    client = genai.Client(api_key=api_key)
+    request_options = {
+        "input": question,
+        "system_instruction": PROMPT_SYSTEME,
+        "store": False,
+    }
+
+    try:
+        interaction = client.interactions.create(
+            model="gemini-4-hydrogen",
+            **request_options,
         )
+    except APIStatusError as error:
+        if error.status_code != 503:
+            raise
+
+        try:
+            interaction = client.interactions.create(
+                model="gemini-2.5-flash",
+                **request_options,
+            )
+        except APIStatusError as fallback_error:
+            raise HTTPException(
+                status_code=503,
+                detail="Gemini est temporairement indisponible. Réessaie plus tard ou sélectionne le modèle local.",
+            ) from fallback_error
+
+    return interaction.output_text or ""
 
 
-    # POST-TRAITEMENT : on vérifie la réponse du modèle
+@app.get("/")
+def read_item(
+    q: str | None = None,
+    model: Literal["local", "gemini"] = "local",
+):
+    question = q or ""
+
+    if not pre_traitement(question):
+        assistant_reply = REFUS
+    elif model == "gemini":
+        assistant_reply = generate_gemini_response(question)
+    else:
+        assistant_reply = generate_local_response(question)
 
     assistant_reply = post_traitement(assistant_reply)
 
-
-    # Réponse JSON
-
     return {
         "user": question,
-        "assistant": assistant_reply
+        "assistant": assistant_reply,
     }
