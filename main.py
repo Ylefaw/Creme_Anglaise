@@ -4,6 +4,7 @@ import re
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from protection import REFUS, PROMPT_SYSTEME, pre_traitement, post_traitement
 
 
 # ==========================================
@@ -86,19 +87,19 @@ def extract_assistant_reply(raw_response: str) -> str:
 @app.get("/")
 def read_item(q: str | None = None):
 
-    system_message = {
-        "role": "system",
-        "content": "You are a helpful assistant."
-    }
+    question = q or ""
 
-    user_message = {
-        "role": "user",
-        "content": q or ""
-    }
+    # PRÉ-TRAITEMENT : on bloque avant d'appeler le modèle
+
+    if not pre_traitement(question):
+        return {
+            "user": question,
+            "assistant": REFUS
+        }
 
     messages = [
-        system_message,
-        user_message
+        {"role": "system", "content": PROMPT_SYSTEME},
+        {"role": "user", "content": question}
     ]
 
     input_text = tokenizer.apply_chat_template(
@@ -160,10 +161,14 @@ def read_item(q: str | None = None):
         )
 
 
+    # POST-TRAITEMENT : on vérifie la réponse du modèle
+
+    assistant_reply = post_traitement(assistant_reply)
+
+
     # Réponse JSON
 
     return {
-        "system": system_message["content"],
-        "user": user_message["content"],
+        "user": question,
         "assistant": assistant_reply
     }
