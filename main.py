@@ -1,8 +1,17 @@
 import re
 
 from fastapi import FastAPI
-from transformers import AutoModelForCausalLM, AutoTokenizer
 from fastapi.middleware.cors import CORSMiddleware
+from google import genai
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+# response = client.models.generate_content(
+#     model="gemini-4-hydrogen",
+#     contents="Explain how AI works in a few words"
+# )
+
+client = genai.Client()
+
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
